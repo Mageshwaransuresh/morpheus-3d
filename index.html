@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>3D UNIVERSE — Three.js Transformation</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Orbitron:wght@400;700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --neon-cyan: #00f5ff;
+      --neon-pink: #ff006e;
+      --neon-gold: #ffd700;
+      --deep-space: #00000a;
+      --mid-space: #05051a;
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--deep-space);
+      font-family: 'Orbitron', sans-serif;
+      cursor: none;
+    }
+
+    /* ── Custom cursor ── */
+    #cursor {
+      position: fixed; top: 0; left: 0;
+      width: 18px; height: 18px;
+      border: 2px solid var(--neon-cyan);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%);
+      transition: transform 0.08s ease, border-color 0.3s;
+      mix-blend-mode: screen;
+    }
+    #cursor-dot {
+      position: fixed; top: 0; left: 0;
+      width: 6px; height: 6px;
+      background: var(--neon-pink);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%);
+    }
+
+    /* ── Three.js canvas ── */
+    #canvas-container {
+      position: fixed; inset: 0;
+      z-index: 0;
+    }
+    canvas { display: block; }
+
+    /* ── Scan-line overlay ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,245,255,0.025) 2px,
+        rgba(0,245,255,0.025) 4px
+      );
+      pointer-events: none;
+      z-index: 10;
+      animation: scanPulse 8s ease-in-out infinite;
+    }
+    @keyframes scanPulse {
+      0%,100% { opacity: 0.6; }
+      50%      { opacity: 1; }
+    }
+
+    /* ── Vignette ── */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background: radial-gradient(ellipse at center,
+        transparent 40%, rgba(0,0,10,0.85) 100%);
+      pointer-events: none;
+      z-index: 11;
+    }
+
+    /* ── HUD layout ── */
+    #hud {
+      position: fixed; inset: 0;
+      z-index: 20;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 2.5rem 3rem;
+    }
+
+    /* ── Top bar ── */
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .brand {
+      display: flex; flex-direction: column; gap: 0.2rem;
+    }
+    .brand-eyebrow {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.35em;
+      color: var(--neon-cyan);
+      opacity: 0.7;
+      animation: fadeSlideDown 1s 0.3s both;
+    }
+    .brand-title {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(3.5rem, 8vw, 8rem);
+      line-height: 0.9;
+      letter-spacing: 0.04em;
+      background: linear-gradient(135deg, #ffffff 0%, var(--neon-cyan) 40%, var(--neon-pink) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: fadeSlideDown 1s 0.5s both;
+      filter: drop-shadow(0 0 30px rgba(0,245,255,0.4));
+    }
+    .brand-sub {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.2em;
+      color: var(--neon-pink);
+      animation: fadeSlideDown 1s 0.7s both;
+    }
+
+    .hud-stats {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem;
+      animation: fadeSlideDown 1s 0.6s both;
+    }
+    .stat-row {
+      display: flex; align-items: center; gap: 0.8rem;
+    }
+    .stat-label {
+      font-size: 0.55rem;
+      letter-spacing: 0.3em;
+      color: rgba(255,255,255,0.35);
+    }
+    .stat-value {
+      font-size: 0.75rem;
+      color: var(--neon-gold);
+      font-weight: 700;
+      min-width: 4rem;
+      text-align: right;
+    }
+    .stat-bar {
+      width: 80px; height: 2px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .stat-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--neon-cyan), var(--neon-pink));
+      border-radius: 2px;
+      animation: statFill 2s ease-out both;
+    }
+    @keyframes statFill {
+      from { width: 0; }
+    }
+
+    /* ── Center info ── */
+    .hud-center {
+      position: absolute;
+      left: 50%; top: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      pointer-events: none;
+    }
+    .transform-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.6rem;
+      letter-spacing: 0.5em;
+      color: rgba(255,255,255,0.3);
+      margin-bottom: 0.5rem;
+      animation: pulse 3s ease-in-out infinite;
+    }
+    .transform-name {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(1.2rem, 3vw, 2.2rem);
+      letter-spacing: 0.15em;
+      color: rgba(255,255,255,0.08);
+      animation: pulse 3s ease-in-out infinite 0.5s;
+    }
+    @keyframes pulse {
+      0%,100% { opacity: 0.3; }
+      50%      { opacity: 0.8; }
+    }
+
+    /* ── Bottom bar ── */
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+
+    .corner-block {
+      display: flex; flex-direction: column; gap: 0.4rem;
+    }
+    .corner-line {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      color: rgba(255,255,255,0.3);
+      animation: fadeSlideUp 1s 1s both;
+    }
+    .corner-line span { color: var(--neon-cyan); }
+
+    .interaction-hint {
+      text-align: right;
+      animation: fadeSlideUp 1s 1.2s both;
+    }
+    .hint-text {
+      font-size: 0.6rem;
+      letter-spacing: 0.25em;
+      color: rgba(255,255,255,0.25);
+      font-family: 'Space Mono', monospace;
+    }
+    .hint-text strong {
+      color: var(--neon-pink);
+      font-weight: 700;
+    }
+
+    /* ── Corner brackets ── */
+    .bracket {
+      position: fixed;
+      width: 40px; height: 40px;
+      z-index: 20;
+      pointer-events: none;
+      animation: fadeIn 1.5s 0.2s both;
+    }
+    .bracket::before, .bracket::after {
+      content: '';
+      position: absolute;
+      background: var(--neon-cyan);
+    }
+    .bracket::before { width: 100%; height: 1px; }
+    .bracket::after  { width: 1px; height: 100%; }
+
+    .bracket-tl { top: 1.5rem; left: 1.5rem; }
+    .bracket-tl::before { top: 0; left: 0; }
+    .bracket-tl::after  { top: 0; left: 0; }
+
+    .bracket-tr { top: 1.5rem; right: 1.5rem; transform: scaleX(-1); }
+    .bracket-tr::before { top: 0; left: 0; }
+    .bracket-tr::after  { top: 0; left: 0; }
+
+    .bracket-bl { bottom: 1.5rem; left: 1.5rem; transform: scaleY(-1); }
+    .bracket-bl::before { top: 0; left: 0; }
+    .bracket-bl::after  { top: 0; left: 0; }
+
+    .bracket-br { bottom: 1.5rem; right: 1.5rem; transform: scale(-1); }
+    .bracket-br::before { top: 0; left: 0; }
+    .bracket-br::after  { top: 0; left: 0; }
+
+    /* ── Mode toggle buttons ── */
+    #mode-btns {
+      position: fixed;
+      bottom: 3rem; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 1rem;
+      z-index: 30;
+      pointer-events: all;
+      animation: fadeSlideUp 1s 1.5s both;
+    }
+    .mode-btn {
+      padding: 0.55rem 1.4rem;
+      border: 1px solid rgba(0,245,255,0.3);
+      background: rgba(0,0,20,0.6);
+      color: rgba(255,255,255,0.5);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      cursor: pointer;
+      transition: all 0.3s;
+      backdrop-filter: blur(8px);
+    }
+    .mode-btn:hover, .mode-btn.active {
+      border-color: var(--neon-cyan);
+      color: var(--neon-cyan);
+      background: rgba(0,245,255,0.08);
+      box-shadow: 0 0 20px rgba(0,245,255,0.2), inset 0 0 20px rgba(0,245,255,0.05);
+    }
+
+    /* ── Loading screen ── */
+    #loader {
+      position: fixed; inset: 0;
+      background: var(--deep-space);
+      z-index: 100;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 2rem;
+      transition: opacity 0.8s, visibility 0.8s;
+    }
+    #loader.hidden { opacity: 0; visibility: hidden; }
+    .loader-title {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 4rem;
+      letter-spacing: 0.3em;
+      color: var(--neon-cyan);
+      animation: flicker 1.5s ease-in-out infinite;
+    }
+    @keyframes flicker {
+      0%,100% { opacity: 1; }
+      92%      { opacity: 1; }
+      93%      { opacity: 0.1; }
+      94%      { opacity: 1; }
+      96%      { opacity: 0.3; }
+      97%      { opacity: 1; }
+    }
+    .loader-bar-wrap {
+      width: 300px; height: 2px;
+      background: rgba(255,255,255,0.1);
+    }
+    .loader-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--neon-cyan), var(--neon-pink));
+      animation: loadBar 1.8s ease-out forwards;
+    }
+    @keyframes loadBar {
+      from { width: 0; }
+      to   { width: 100%; }
+    }
+    .loader-sub {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.4em;
+      color: rgba(255,255,255,0.3);
+      animation: blink 1s step-end infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* ── Keyframe helpers ── */
+    @keyframes fadeSlideDown {
+      from { opacity: 0; transform: translateY(-20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Loading Screen -->
+<div id="loader">
+  <div class="loader-title">INITIALIZING</div>
+  <div class="loader-bar-wrap"><div class="loader-bar"></div></div>
+  <div class="loader-sub">LOADING 3D TRANSFORMATION ENGINE...</div>
+</div>
+
+<!-- Custom Cursor -->
+<div id="cursor"></div>
+<div id="cursor-dot"></div>
+
+<!-- Three.js Canvas -->
+<div id="canvas-container"></div>
+
+<!-- Corner Brackets -->
+<div class="bracket bracket-tl"></div>
+<div class="bracket bracket-tr"></div>
+<div class="bracket bracket-bl"></div>
+<div class="bracket bracket-br"></div>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-top">
+    <div class="brand">
+      <div class="brand-eyebrow">THREE.JS · 3D TRANSFORMATION</div>
+      <div class="brand-title">MORPHEUS</div>
+      <div class="brand-sub">TORUS KNOT REVOLUTION SYSTEM</div>
+    </div>
+    <div class="hud-stats">
+      <div class="stat-row">
+        <div class="stat-label">VERTICES</div>
+        <div class="stat-value" id="stat-v">12,480</div>
+        <div class="stat-bar"><div class="stat-fill" style="width:78%"></div></div>
+      </div>
+      <div class="stat-row">
+        <div class="stat-label">FACES</div>
+        <div class="stat-value" id="stat-f">6,240</div>
+        <div class="stat-bar"><div class="stat-fill" style="width:62%"></div></div>
+      </div>
+      <div class="stat-row">
+        <div class="stat-label">ROTATION</div>
+        <div class="stat-value" id="stat-r">0.00°</div>
+        <div class="stat-bar"><div class="stat-fill" style="width:45%" id="rot-bar"></div></div>
+      </div>
+      <div class="stat-row">
+        <div class="stat-label">SCALE</div>
+        <div class="stat-value" id="stat-s">1.00×</div>
+        <div class="stat-bar"><div class="stat-fill" style="width:50%" id="sc-bar"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hud-center">
+    <div class="transform-label">ACTIVE TRANSFORMATION</div>
+    <div class="transform-name" id="transform-display">ROTATION + SCALE PULSE</div>
+  </div>
+
+  <div class="hud-bottom">
+    <div class="corner-block">
+      <div class="corner-line">RENDERER · <span>WebGL 2.0</span></div>
+      <div class="corner-line">LIBRARY · <span>Three.js r128</span></div>
+      <div class="corner-line">GEOMETRY · <span>TorusKnot</span></div>
+    </div>
+    <div class="interaction-hint">
+      <div class="hint-text"><strong>DRAG</strong> to orbit</div>
+      <div class="hint-text"><strong>SCROLL</strong> to zoom</div>
+      <div class="hint-text"><strong>BUTTONS</strong> to change mode</div>
+    </div>
+  </div>
+</div>
+
+<!-- Mode Buttons -->
+<div id="mode-btns">
+  <button class="mode-btn active" onclick="setMode('rotate')">ROTATE</button>
+  <button class="mode-btn" onclick="setMode('morph')">MORPH</button>
+  <button class="mode-btn" onclick="setMode('explode')">EXPLODE</button>
+  <button class="mode-btn" onclick="setMode('wave')">WAVE</button>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+//  CURSOR
+// ─────────────────────────────────────────────
+const cursor    = document.getElementById('cursor');
+const cursorDot = document.getElementById('cursor-dot');
+let mx = window.innerWidth/2, my = window.innerHeight/2;
+document.addEventListener('mousemove', e => {
+  mx = e.clientX; my = e.clientY;
+  cursor.style.left    = mx + 'px';
+  cursor.style.top     = my + 'px';
+  cursorDot.style.left = mx + 'px';
+  cursorDot.style.top  = my + 'px';
+});
+
+// ─────────────────────────────────────────────
+//  THREE.JS SETUP
+// ─────────────────────────────────────────────
+const container = document.getElementById('canvas-container');
+const W = window.innerWidth, H = window.innerHeight;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(W, H);
+renderer.setAnimationLoop(animate);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.4;
+container.appendChild(renderer.domElement);
+
+const scene  = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, W / H, 0.1, 1000);
+camera.position.set(0, 0, 5);
+
+// ─── Fog ───────────────────────────────────
+scene.fog = new THREE.FogExp2(0x00000a, 0.035);
+
+// ─── Lights ───────────────────────────────
+const ambientLight = new THREE.AmbientLight(0x111133, 1);
+scene.add(ambientLight);
+
+const pointCyan = new THREE.PointLight(0x00f5ff, 6, 25);
+pointCyan.position.set(4, 3, 3);
+scene.add(pointCyan);
+
+const pointPink = new THREE.PointLight(0xff006e, 6, 25);
+pointPink.position.set(-4, -3, 2);
+scene.add(pointPink);
+
+const pointGold = new THREE.PointLight(0xffd700, 3, 20);
+pointGold.position.set(0, 4, -3);
+scene.add(pointGold);
+
+// ─── Main Torus Knot ──────────────────────
+const tkGeo = new THREE.TorusKnotGeometry(1.5, 0.45, 200, 24, 2, 3);
+const tkMat = new THREE.MeshStandardMaterial({
+  color:       0x050520,
+  emissive:    0x001133,
+  metalness:   1.0,
+  roughness:   0.15,
+  wireframe:   false,
+});
+const torusKnot = new THREE.Mesh(tkGeo, tkMat);
+scene.add(torusKnot);
+
+// ─── Wireframe overlay ────────────────────
+const wireMat = new THREE.MeshBasicMaterial({
+  color:     0x00f5ff,
+  wireframe: true,
+  transparent: true,
+  opacity:   0.12,
+});
+const wireKnot = new THREE.Mesh(tkGeo, wireMat);
+scene.add(wireKnot);
+
+// ─── Outer Glow Ring ──────────────────────
+const ringGeo = new THREE.TorusGeometry(2.5, 0.02, 8, 120);
+const ringMat = new THREE.MeshBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: 0.4 });
+const ring1 = new THREE.Mesh(ringGeo, ringMat);
+ring1.rotation.x = Math.PI / 2;
+scene.add(ring1);
+
+const ring2 = new THREE.Mesh(
+  new THREE.TorusGeometry(3.1, 0.012, 8, 120),
+  new THREE.MeshBasicMaterial({ color: 0xff006e, transparent: true, opacity: 0.25 })
+);
+ring2.rotation.x = Math.PI / 4;
+ring2.rotation.y = Math.PI / 6;
+scene.add(ring2);
+
+// ─── Particle Field ───────────────────────
+const PART_COUNT = 3000;
+const partPositions = new Float32Array(PART_COUNT * 3);
+const partColors    = new Float32Array(PART_COUNT * 3);
+for (let i = 0; i < PART_COUNT; i++) {
+  const theta = Math.random() * Math.PI * 2;
+  const phi   = Math.acos(2 * Math.random() - 1);
+  const r     = 5 + Math.random() * 12;
+  partPositions[i*3]   = r * Math.sin(phi) * Math.cos(theta);
+  partPositions[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+  partPositions[i*3+2] = r * Math.cos(phi);
+  const t = Math.random();
+  partColors[i*3]   = t < 0.5 ? 0   : 1;
+  partColors[i*3+1] = t < 0.5 ? 0.96: 0;
+  partColors[i*3+2] = t < 0.5 ? 1   : 0.43;
+}
+const partGeo = new THREE.BufferGeometry();
+partGeo.setAttribute('position', new THREE.BufferAttribute(partPositions, 3));
+partGeo.setAttribute('color',    new THREE.BufferAttribute(partColors, 3));
+const partMat = new THREE.PointsMaterial({
+  size: 0.04, vertexColors: true,
+  transparent: true, opacity: 0.7,
+  sizeAttenuation: true,
+});
+const particles = new THREE.Points(partGeo, partMat);
+scene.add(particles);
+
+// ─── Satellite Spheres ────────────────────
+const satData = [
+  { r: 3.5, speed: 0.8,  size: 0.12, color: 0x00f5ff, phase: 0 },
+  { r: 4.0, speed: 0.55, size: 0.09, color: 0xff006e, phase: 2.1 },
+  { r: 2.8, speed: 1.1,  size: 0.07, color: 0xffd700, phase: 4.2 },
+  { r: 4.5, speed: 0.4,  size: 0.14, color: 0x00f5ff, phase: 1.0 },
+  { r: 3.2, speed: 0.9,  size: 0.06, color: 0xff006e, phase: 3.5 },
+];
+const sats = satData.map(d => {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(d.size, 16, 16),
+    new THREE.MeshBasicMaterial({ color: d.color })
+  );
+  scene.add(m);
+  return { mesh: m, ...d };
+});
+
+// ─── Orbit Controls (manual) ──────────────
+let isDragging = false, prevMX = 0, prevMY = 0;
+let rotX = 0, rotY = 0, zoom = 5;
+let targetRotX = 0, targetRotY = 0, targetZoom = 5;
+
+renderer.domElement.addEventListener('mousedown', e => {
+  isDragging = true; prevMX = e.clientX; prevMY = e.clientY;
+  cursor.style.borderColor = '#ff006e';
+});
+window.addEventListener('mouseup', () => {
+  isDragging = false;
+  cursor.style.borderColor = '#00f5ff';
+});
+window.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  const dx = e.clientX - prevMX;
+  const dy = e.clientY - prevMY;
+  targetRotY += dx * 0.008;
+  targetRotX += dy * 0.008;
+  prevMX = e.clientX; prevMY = e.clientY;
+});
+window.addEventListener('wheel', e => {
+  targetZoom = Math.max(2, Math.min(14, targetZoom + e.deltaY * 0.01));
+});
+
+// ─── Mode ─────────────────────────────────
+let mode = 'rotate';
+const modeLabel = document.getElementById('transform-display');
+const modeNames = {
+  rotate:  'ROTATION + SCALE PULSE',
+  morph:   'TOPOLOGY MORPHING',
+  explode: 'PARTICLE EXPLOSION',
+  wave:    'SINE WAVE DISTORTION',
+};
+
+function setMode(m) {
+  mode = m;
+  modeLabel.textContent = modeNames[m];
+  document.querySelectorAll('.mode-btn').forEach((b,i) => {
+    b.classList.toggle('active', ['rotate','morph','explode','wave'][i] === m);
+  });
+}
+
+// ─── Stored vertex positions for morphing ─
+const basePositions = tkGeo.attributes.position.array.slice();
+const morphPositions = new Float32Array(basePositions.length);
+
+// ─────────────────────────────────────────────
+//  ANIMATION LOOP
+// ─────────────────────────────────────────────
+const clock  = new THREE.Clock();
+let   frames = 0;
+
+function animate() {
+  const t  = clock.getElapsedTime();
+  const dt = clock.getDelta();
+  frames++;
+
+  // smooth camera orbit
+  rotX += (targetRotX - rotX) * 0.08;
+  rotY += (targetRotY - rotY) * 0.08;
+  zoom += (targetZoom - zoom)  * 0.06;
+
+  camera.position.x = zoom * Math.sin(rotY) * Math.cos(rotX);
+  camera.position.y = zoom * Math.sin(rotX);
+  camera.position.z = zoom * Math.cos(rotY) * Math.cos(rotX);
+  camera.lookAt(0, 0, 0);
+
+  // auto drift rotation
+  if (!isDragging) targetRotY += 0.003;
+
+  // ── per-mode transformations ──────────────
+  if (mode === 'rotate') {
+    // Continuous multi-axis rotation (THE 3D TRANSFORMATION)
+    torusKnot.rotation.x = t * 0.4;
+    torusKnot.rotation.y = t * 0.7;
+    torusKnot.rotation.z = t * 0.25;
+    wireKnot.rotation.copy(torusKnot.rotation);
+
+    // Scale pulse
+    const sc = 1 + 0.15 * Math.sin(t * 1.8);
+    torusKnot.scale.set(sc, sc, sc);
+    wireKnot.scale.copy(torusKnot.scale);
+
+    document.getElementById('stat-s').textContent = sc.toFixed(2) + '×';
+    document.getElementById('sc-bar').style.width  = (sc * 45) + '%';
+
+    // reset geo if coming from wave/morph
+    const pos = tkGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      pos.setXYZ(i,
+        basePositions[i*3],
+        basePositions[i*3+1],
+        basePositions[i*3+2]
+      );
+    }
+    pos.needsUpdate = true;
+
+  } else if (mode === 'morph') {
+    torusKnot.rotation.x = t * 0.2;
+    torusKnot.rotation.y = t * 0.15;
+    wireKnot.rotation.copy(torusKnot.rotation);
+
+    const pos = tkGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const bx = basePositions[i*3];
+      const by = basePositions[i*3+1];
+      const bz = basePositions[i*3+2];
+      const len = Math.sqrt(bx*bx + by*by + bz*bz);
+      const morph = 0.25 * Math.sin(t * 2 + len * 3);
+      pos.setXYZ(i,
+        bx * (1 + morph),
+        by * (1 + morph),
+        bz * (1 + morph)
+      );
+    }
+    pos.needsUpdate = true;
+    tkGeo.computeVertexNormals();
+    torusKnot.scale.set(1,1,1);
+    wireKnot.scale.set(1,1,1);
+
+  } else if (mode === 'explode') {
+    torusKnot.rotation.y = t * 0.3;
+    wireKnot.rotation.copy(torusKnot.rotation);
+
+    const pos = tkGeo.attributes.position;
+    const amp = 0.5 + 0.5 * Math.sin(t * 0.8);
+    for (let i = 0; i < pos.count; i++) {
+      const bx = basePositions[i*3];
+      const by = basePositions[i*3+1];
+      const bz = basePositions[i*3+2];
+      const len = Math.sqrt(bx*bx + by*by + bz*bz) || 1;
+      const explode = amp * 0.6 * (Math.sin(t * 3 + i) * 0.5 + 0.5);
+      pos.setXYZ(i,
+        bx + (bx/len) * explode,
+        by + (by/len) * explode,
+        bz + (bz/len) * explode
+      );
+    }
+    pos.needsUpdate = true;
+    tkGeo.computeVertexNormals();
+    torusKnot.scale.set(1,1,1);
+    wireKnot.scale.set(1,1,1);
+
+  } else if (mode === 'wave') {
+    torusKnot.rotation.y = t * 0.5;
+    wireKnot.rotation.copy(torusKnot.rotation);
+
+    const pos = tkGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const bx = basePositions[i*3];
+      const by = basePositions[i*3+1];
+      const bz = basePositions[i*3+2];
+      const wave = 0.35 * Math.sin(t * 2.5 + bx * 2 + by * 1.5);
+      pos.setXYZ(i, bx, by + wave, bz);
+    }
+    pos.needsUpdate = true;
+    tkGeo.computeVertexNormals();
+    torusKnot.scale.set(1,1,1);
+    wireKnot.scale.set(1,1,1);
+  }
+
+  // ── Rings ──────────────────────────────
+  ring1.rotation.z = t * 0.3;
+  ring2.rotation.z = -t * 0.2;
+  ring2.rotation.x = Math.PI/4 + Math.sin(t * 0.4) * 0.3;
+
+  // ── Satellites ─────────────────────────
+  sats.forEach(s => {
+    const angle = t * s.speed + s.phase;
+    s.mesh.position.set(
+      s.r * Math.cos(angle),
+      s.r * Math.sin(angle * 0.6) * 0.5,
+      s.r * Math.sin(angle)
+    );
+  });
+
+  // ── Particles drift ────────────────────
+  particles.rotation.y = t * 0.04;
+  particles.rotation.x = t * 0.02;
+
+  // ── Lights animate ─────────────────────
+  pointCyan.position.x = 4 * Math.cos(t * 0.7);
+  pointCyan.position.z = 4 * Math.sin(t * 0.7);
+  pointPink.position.x = -4 * Math.cos(t * 0.5);
+  pointPink.position.z = -4 * Math.sin(t * 0.5);
+
+  // ── HUD update ─────────────────────────
+  if (frames % 3 === 0) {
+    const deg = ((torusKnot.rotation.y % (Math.PI*2)) / (Math.PI*2) * 360).toFixed(1);
+    document.getElementById('stat-r').textContent = deg + '°';
+    document.getElementById('rot-bar').style.width = (parseFloat(deg) / 3.6) + '%';
+  }
+
+  renderer.render(scene, camera);
+}
+
+// ─── Resize ───────────────────────────────
+window.addEventListener('resize', () => {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+});
+
+// ─── Hide loader ──────────────────────────
+setTimeout(() => {
+  document.getElementById('loader').classList.add('hidden');
+}, 2000);
+</script>
+</body>
+</html>
